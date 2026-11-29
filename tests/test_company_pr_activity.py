@@ -6,6 +6,7 @@ import pytest
 import nbformat
 import pandas as pd
 import numpy as np
+from rapidfuzz import fuzz
 
 NOTEBOOK_PATH = os.path.abspath(os.path.join(
     os.path.dirname(__file__), "..", "collectoss-analysis", "8knot", "company_pr_activity.ipynb"
@@ -31,19 +32,20 @@ def test_notebook_has_rendered_outputs():
     assert len(cells_with_outputs) >= 10, f"Expected >= 10 cells with outputs, found {len(cells_with_outputs)}"
 
 # ---------------------------------------------------------------------------
-# Test 2: Normalization Logic
+# Test 2: Dynamic Normalization Logic (8Knot gh_org_affiliation Pattern)
 # ---------------------------------------------------------------------------
-KNOWN_ORGS = {
-    "red hat": "Red Hat", "redhat": "Red Hat",
-    "google": "Google", "ibm": "IBM", "microsoft": "Microsoft",
-    "intel": "Intel", "amazon": "Amazon", "cisco": "Cisco", "meta": "Meta"
+GENERIC_DOMAINS = {
+    "gmail.com", "googlemail.com", "yahoo.com", "yahoo.co.in", "yahoo.co.jp",
+    "hotmail.com", "outlook.com", "live.com", "msn.com", "icloud.com", "me.com",
+    "qq.com", "163.com", "126.com", "sina.com", "foxmail.com",
+    "protonmail.com", "proton.me", "mail.ru", "yandex.ru",
+    "users.noreply.github.com", "noreply.github.com", "github.com"
 }
-DOMAIN_TO_ORG = {
-    "redhat.com": "Red Hat", "google.com": "Google", "ibm.com": "IBM",
-    "microsoft.com": "Microsoft", "intel.com": "Intel", "amazon.com": "Amazon"
+
+UNAFFILIATED_PATTERNS = {
+    "none", "self", "n/a", "independent", "freelance", "student",
+    "individual", "personal", "unaffiliated", "na", "nil", "-", "community"
 }
-GENERIC_DOMAINS = {"gmail.com", "yahoo.com", "hotmail.com", "outlook.com", "users.noreply.github.com"}
-UNAFFILIATED_PATTERNS = {"none", "self", "n/a", "independent", "student", "freelance", "individual", "personal"}
 
 def clean_company_name(val):
     if not val or pd.isna(val):
@@ -54,54 +56,81 @@ def clean_company_name(val):
     s = re.sub(r",?\s+(inc|llc|ltd|corp|corporation|gmbh|co|technologies|software)\.?$", "", s, flags=re.IGNORECASE).strip()
     return s
 
-def normalize_company(raw_company, email_list):
+def extract_domain_org(email_list):
+    if not email_list or pd.isna(email_list):
+        return ""
+    for email in str(email_list).split(","):
+        email = email.strip()
+        if "@" in email:
+            domain = email.split("@")[-1].lower().strip()
+            if domain and domain not in GENERIC_DOMAINS and "." in domain:
+                parts = domain.split(".")
+                return parts[0].replace("-", " ").title()
+    return ""
+
+def get_initial_org(raw_company, email_list):
     clean = clean_company_name(raw_company)
-    clean_lower = clean.lower()
-
-    if clean_lower in UNAFFILIATED_PATTERNS:
+    if clean.lower() in UNAFFILIATED_PATTERNS:
         return "Independent / Unaffiliated"
-
-    if clean_lower:
-        for pattern, canonical in KNOWN_ORGS.items():
-            if pattern in clean_lower:
-                return canonical
-        if len(clean) > 1:
-            return clean.title()
-
-    if email_list and pd.notna(email_list):
-        for email in str(email_list).split(","):
-            email = email.strip()
-            if "@" in email:
-                domain = email.split("@")[-1].lower().strip()
-                if domain in DOMAIN_TO_ORG:
-                    return DOMAIN_TO_ORG[domain]
-                if domain not in GENERIC_DOMAINS and "." in domain:
-                    parts = domain.split(".")
-                    corp_name = parts[0]
-                    if corp_name in KNOWN_ORGS:
-                        return KNOWN_ORGS[corp_name]
-                    return corp_name.title()
-
+    if clean and len(clean) > 1:
+        return clean.title()
+    domain_org = extract_domain_org(email_list)
+    if domain_org:
+        return domain_org
     return "Independent / Unaffiliated"
 
+def fuzzy_group_organizations(org_series, score_cutoff=70):
+    counts = org_series.value_counts()
+    unique_orgs = [org for org in counts.index if org and org != "Independent / Unaffiliated"]
+    
+    mapping = {}
+    renamed = set()
+    
+    for i, base_org in enumerate(unique_orgs):
+        if base_org in renamed:
+            continue
+        mapping[base_org] = base_org
+        for other_org in unique_orgs[i + 1:]:
+            if other_org in renamed:
+                continue
+            if fuzz.partial_ratio(base_org.lower(), other_org.lower()) >= score_cutoff:
+                mapping[other_org] = base_org
+                renamed.add(other_org)
+                
+    return mapping
+
 @pytest.mark.parametrize("raw_company,email_list,expected", [
-    ("Red Hat, Inc.", "dev@redhat.com", "Red Hat"),
-    ("@redhat", None, "Red Hat"),
-    ("Google LLC", None, "Google"),
-    ("@google", "engineer@google.com", "Google"),
-    ("IBM Corp.", None, "IBM"),
-    ("Microsoft Corporation", None, "Microsoft"),
+    ("Alpha Corp, Inc.", "dev@alpha-corp.example", "Alpha Corp"),
+    ("@alpha-corp", None, "Alpha-Corp"),
+    ("Beta Technologies LLC", None, "Beta Technologies"),
     ("none", None, "Independent / Unaffiliated"),
     ("Self", "freelance@gmail.com", "Independent / Unaffiliated"),
     ("student", None, "Independent / Unaffiliated"),
-    (None, "dev@amazon.com", "Amazon"),
+    (None, "dev@example-org.com", "Example Org"),
     (None, "user@gmail.com", "Independent / Unaffiliated"),
     (None, "contributor@users.noreply.github.com", "Independent / Unaffiliated"),
-    ("Acme Technologies LLC", "eng@acme.com", "Acme Technologies")
+    ("Acme Software Corp.", "eng@acme.example", "Acme Software")
 ])
-def test_company_normalization(raw_company, email_list, expected):
-    result = normalize_company(raw_company, email_list)
+def test_company_initial_normalization(raw_company, email_list, expected):
+    result = get_initial_org(raw_company, email_list)
     assert result == expected
+
+def test_dynamic_fuzzy_grouping():
+    series = pd.Series([
+        "Alpha Corp", "Alpha Corp", "Alpha-Corp", "Alpha",
+        "Beta Systems", "Beta Systems", "Beta",
+        "Independent / Unaffiliated", "Independent / Unaffiliated"
+    ])
+    fmap = fuzzy_group_organizations(series, score_cutoff=70)
+    grouped = series.map(lambda x: fmap.get(x, x))
+    
+    # "Alpha-Corp" and "Alpha" should be grouped under "Alpha Corp"
+    assert grouped.iloc[2] == "Alpha Corp"
+    assert grouped.iloc[3] == "Alpha Corp"
+    # "Beta" should be grouped under "Beta Systems"
+    assert grouped.iloc[6] == "Beta Systems"
+    # Independent / Unaffiliated remains unchanged
+    assert grouped.iloc[7] == "Independent / Unaffiliated"
 
 # ---------------------------------------------------------------------------
 # Test 3: Aggregation and Market Share Mathematical Integrity
