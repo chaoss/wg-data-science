@@ -550,5 +550,45 @@
     "forum_url": null,
     "blog_url": null,
      "docs_url": "https://commons.apache.org/proper/commons-geometry/userguide/index.html"
+  },
+  {
+    "project": "Apache Commons Imaging",
+    "slack_url": null,
+    "mailing_list": "https://commons.apache.org/mail-lists.html",
+    "discord_url": null,
+    "zulip_url": null,
+    "forum_url": null,
+    "blog_url": null,
+    "docs_url": "https://commons.apache.org/proper/commons-imaging/gettingstarted.html"
+  },
+  {
+    "project": "Apache Commons IO",
+    "slack_url": null,
+    "mailing_list": "https://commons.apache.org/mail-lists.html",
+    "discord_url": null,
+    "zulip_url": null,
+    "forum_url": null,
+    "blog_url": null,
+    "docs_url": "https://commons.apache.org/proper/commons-io/description.html"
+  },
+  {
+    "project": "Apache Commons JCI",
+    "slack_url": null,
+    "mailing_list": "https://commons.apache.org/mail-lists.html",
+    "discord_url": null,
+    "zulip_url": null,
+    "forum_url": null,
+    "blog_url": null,
+    "docs_url": "https://commons.apache.org/proper/commons-jci/usage.html"
+  },
+  {
+    "project": "Apache Commons JCS",
+    "slack_url": null,
+    "mailing_list": "https://commons.apache.org/mail-lists.html",
+    "discord_url": null,
+    "zulip_url": null,
+    "forum_url": null,
+    "blog_url": null,
+    "docs_url": "https://commons.apache.org/proper/commons-jcs/getting_started/intro.html"
   }
 ]
