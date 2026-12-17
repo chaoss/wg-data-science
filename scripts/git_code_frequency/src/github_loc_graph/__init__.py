@@ -36,6 +36,10 @@ def get_commit_stats(repo, ref_name, limit=3000):
         if removed > upper_cap:
             removed = upper_cap
 
+        lower_cap = 50
+        if added < lower_cap and removed < lower_cap:
+            continue
+
         net = added - removed
 
         subject = commit.message.splitlines()[0] if commit.message else ""
