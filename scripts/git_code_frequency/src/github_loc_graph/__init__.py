@@ -17,7 +17,7 @@ def get_commit_stats(repo, ref_name, limit=3000):
     rows = []
 
     for commit in walker:
-        added = removed = 0
+        added = removed = net = 0
         if counted >= limit:
             continue
 
@@ -36,8 +36,10 @@ def get_commit_stats(repo, ref_name, limit=3000):
         if removed > upper_cap:
             removed = upper_cap
 
+        net = added - removed
+
         subject = commit.message.splitlines()[0] if commit.message else ""
-        rows.append((str(commit.id), subject, added, removed))
+        rows.append((str(commit.id), subject, added, removed, net))
         counted += 1
 
     rows.reverse()
@@ -75,6 +77,7 @@ def main():
 
     added = [row[2] for row in commits]
     removed = [-row[3] for row in commits]
+    net = [row[4] for row in commits]
 
     fig_width = max(12, min(30, len(commits) * 0.03))
     fig, ax = plt.subplots(figsize=(fig_width, 7))
@@ -82,6 +85,7 @@ def main():
 
     ax.bar(x, added, label="Added")
     ax.bar(x, removed, label="Removed")
+    ax.plot(x, net, label="Net")
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_title(f"Lines Added and Removed per Commit on {args.ref}")
     ax.set_xlabel("Commit (oldest to newest)")
