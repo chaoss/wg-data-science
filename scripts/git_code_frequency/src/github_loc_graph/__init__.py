@@ -30,6 +30,11 @@ def get_commit_stats(repo, ref_name, limit=3000):
                 _, additions, deletions = patch.line_stats
                 added += additions
                 removed += deletions
+        upper_cap = 50_000
+        if added > upper_cap:
+            added = upper_cap
+        if removed > upper_cap:
+            removed = upper_cap
 
         subject = commit.message.splitlines()[0] if commit.message else ""
         rows.append((str(commit.id), subject, added, removed))
