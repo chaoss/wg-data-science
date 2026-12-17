@@ -88,7 +88,8 @@ def main():
     added = [row[2] for row in commits]
     removed = [-row[3] for row in commits]
     net = [row[4] for row in commits]
-    netavg = rolling_avg(net)
+    window = 20
+    netavg = rolling_avg(net, window = 20)
 
 
 
@@ -99,7 +100,7 @@ def main():
 
     ax.bar(x, added, label="Added")
     ax.bar(x, removed, label="Removed")
-    ax.plot(x, netavg, label="Net (rolling average)")
+    ax.plot(x, netavg, label=f"Net (rolling average {window} samples)")
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_title(f"Lines Added and Removed per Commit on {args.ref}")
     ax.set_xlabel("Commit (oldest to newest)")
