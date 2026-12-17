@@ -4,7 +4,7 @@ from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pygit2
-
+import numpy as np
 
 def get_commit_stats(repo, ref_name, limit=3000):
     ref = repo.lookup_reference_dwim(ref_name)
@@ -49,6 +49,12 @@ def get_commit_stats(repo, ref_name, limit=3000):
     rows.reverse()
     return rows
 
+def rolling_avg(y, window=5):
+    average_y = y[0:window-1]
+
+    for ind in range(len(y) - window + 1):
+        average_y.append(np.mean(y[ind:ind+window]))
+    return average_y
 
 def main():
     parser = argparse.ArgumentParser(
@@ -82,6 +88,10 @@ def main():
     added = [row[2] for row in commits]
     removed = [-row[3] for row in commits]
     net = [row[4] for row in commits]
+    netavg = rolling_avg(net)
+
+
+
 
     fig_width = max(12, min(30, len(commits) * 0.03))
     fig, ax = plt.subplots(figsize=(fig_width, 7))
@@ -89,7 +99,7 @@ def main():
 
     ax.bar(x, added, label="Added")
     ax.bar(x, removed, label="Removed")
-    ax.plot(x, net, label="Net")
+    ax.plot(x, netavg, label="Net (rolling average)")
     ax.axhline(0, color="black", linewidth=0.8)
     ax.set_title(f"Lines Added and Removed per Commit on {args.ref}")
     ax.set_xlabel("Commit (oldest to newest)")
