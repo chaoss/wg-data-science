@@ -6,9 +6,11 @@ import matplotlib.pyplot as plt
 import pygit2
 
 
-def get_commit_stats(repo, ref_name):
+def get_commit_stats(repo, ref_name, limit=3000):
     ref = repo.lookup_reference_dwim(ref_name)
     tip = ref.peel(pygit2.Commit)
+
+    counted = 0
 
     # Walk newest to oldest, then reverse for plotting.
     walker = repo.walk(tip.id, pygit2.GIT_SORT_TIME)
@@ -16,6 +18,8 @@ def get_commit_stats(repo, ref_name):
 
     for commit in walker:
         added = removed = 0
+        if counted >= limit:
+            continue
 
         # For merge commits, compare against the first parent.
         if commit.parent_ids:
@@ -29,6 +33,7 @@ def get_commit_stats(repo, ref_name):
 
         subject = commit.message.splitlines()[0] if commit.message else ""
         rows.append((str(commit.id), subject, added, removed))
+        counted += 1
 
     rows.reverse()
     return rows
