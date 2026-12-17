@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-import sys
+import argparse
+from pathlib import Path
 
 import matplotlib.pyplot as plt
 import pygit2
@@ -7,64 +8,88 @@ import pygit2
 
 def get_commit_stats(repo, ref_name):
     ref = repo.lookup_reference_dwim(ref_name)
-    commit = ref.peel(pygit2.Commit)
+    tip = ref.peel(pygit2.Commit)
 
     # Walk newest to oldest, then reverse for plotting.
-    walker = repo.walk(commit.id, pygit2.GIT_SORT_TIME)
+    walker = repo.walk(tip.id, pygit2.GIT_SORT_TIME)
     rows = []
 
-    for current in walker:
+    for commit in walker:
         added = removed = 0
 
-        if current.parent_ids:
-            parent = repo[current.parent_ids[0]]
-            diff = repo.diff(parent, current)
+        # For merge commits, compare against the first parent.
+        if commit.parent_ids:
+            parent = repo[commit.parent_ids[0]]
+            diff = repo.diff(parent, commit)
 
             for patch in diff:
-                stats = patch.line_stats
-                added += stats[1]
-                removed += stats[2]
+                _, additions, deletions = patch.line_stats
+                added += additions
+                removed += deletions
 
-        rows.append((current.id, current.message.splitlines()[0], added, removed))
+        subject = commit.message.splitlines()[0] if commit.message else ""
+        rows.append((str(commit.id), subject, added, removed))
 
     rows.reverse()
     return rows
 
 
-repo = pygit2.Repository(".")
-ref_name = sys.argv[1] if len(sys.argv) > 1 else "refs/heads/main"
+def main():
+    parser = argparse.ArgumentParser(
+        description="Plot added and removed lines per commit."
+    )
+    parser.add_argument("repo", type=Path, help="Path to the Git repository")
+    parser.add_argument(
+        "ref",
+        nargs="?",
+        default="refs/heads/main",
+        help="Branch or ref to plot (default: refs/heads/main)",
+    )
+    parser.add_argument(
+        "-o",
+        "--output",
+        type=Path,
+        default=Path("commit-churn.png"),
+        help="Output image path (default: commit-churn.png)",
+    )
+    args = parser.parse_args()
 
-try:
-    commits = get_commit_stats(repo, ref_name)
-except (KeyError, ValueError) as exc:
-    raise SystemExit(f"Could not read ref {ref_name!r}: {exc}")
+    try:
+        repo = pygit2.Repository(str(args.repo))
+        commits = get_commit_stats(repo, args.ref)
+    except (KeyError, ValueError, pygit2.GitError) as exc:
+        parser.error(f"could not read repo/ref: {exc}")
 
-if not commits:
-    raise SystemExit(f"No commits found for {ref_name!r}.")
+    if not commits:
+        parser.error(f"no commits found for ref {args.ref!r}")
 
-added = [row[2] for row in commits]
-removed = [-row[3] for row in commits]
+    added = [row[2] for row in commits]
+    removed = [-row[3] for row in commits]
 
-fig_width = max(12, min(30, len(commits) * 0.03))
-fig, ax = plt.subplots(figsize=(fig_width, 7))
-x = range(len(commits))
+    fig_width = max(12, min(30, len(commits) * 0.03))
+    fig, ax = plt.subplots(figsize=(fig_width, 7))
+    x = range(len(commits))
 
-ax.bar(x, added, label="Added")
-ax.bar(x, removed, label="Removed")
-ax.axhline(0, color="black", linewidth=0.8)
-ax.set_title(f"Lines Added and Removed per Commit on {ref_name}")
-ax.set_xlabel("Commit (oldest to newest)")
-ax.set_ylabel("Lines changed")
-ax.legend()
-ax.grid(axis="y", alpha=0.25)
+    ax.bar(x, added, label="Added")
+    ax.bar(x, removed, label="Removed")
+    ax.axhline(0, color="black", linewidth=0.8)
+    ax.set_title(f"Lines Added and Removed per Commit on {args.ref}")
+    ax.set_xlabel("Commit (oldest to newest)")
+    ax.set_ylabel("Lines changed")
+    ax.legend()
+    ax.grid(axis="y", alpha=0.25)
 
-if len(commits) <= 50:
-    labels = [f"{str(oid)[:7]} {subject}" for oid, subject, _, _ in commits]
-    ax.set_xticks(list(x))
-    ax.set_xticklabels(labels, rotation=90, fontsize=7)
-else:
-    ax.set_xticks([])
+    if len(commits) <= 50:
+        labels = [f"{oid[:7]} {subject}" for oid, subject, _, _ in commits]
+        ax.set_xticks(list(x))
+        ax.set_xticklabels(labels, rotation=90, fontsize=7)
+    else:
+        ax.set_xticks([])
 
-fig.tight_layout()
-fig.savefig("commit-churn.png", dpi=150)
-print(f"Saved graph to commit-churn.png ({len(commits)} commits)")
+    fig.tight_layout()
+    fig.savefig(args.output, dpi=150)
+    print(f"Saved graph to {args.output} ({len(commits)} commits)")
+
+
+if __name__ == "__main__":
+    main()
