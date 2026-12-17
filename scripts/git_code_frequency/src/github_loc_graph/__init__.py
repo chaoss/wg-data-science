@@ -74,11 +74,17 @@ def main():
         default=Path("commit-churn.png"),
         help="Output image path (default: commit-churn.png)",
     )
+    parser.add_argument(
+        "--limit",
+        type=int,
+        default=3000,
+        help="limit number of recent commits to process",
+    )
     args = parser.parse_args()
 
     try:
         repo = pygit2.Repository(str(args.repo))
-        commits = get_commit_stats(repo, args.ref)
+        commits = get_commit_stats(repo, args.ref, limit=args.limit)
     except (KeyError, ValueError, pygit2.GitError) as exc:
         parser.error(f"could not read repo/ref: {exc}")
 
